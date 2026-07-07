@@ -45,6 +45,11 @@ export function getToolDefinitions(): ToolDefinition[] {
       inputSchema: schemas.SendEmailSchema,
     },
     {
+      name: 'list_send_as_aliases',
+      description: 'Lists verified Gmail send-as aliases available as From and Reply-To addresses',
+      inputSchema: schemas.ListSendAsAliasesSchema,
+    },
+    {
       name: 'read_email',
       description: 'Retrieves the content of a specific email',
       inputSchema: schemas.ReadEmailSchema,
@@ -169,11 +174,13 @@ export async function handleTool(
       case 'send_email': {
         const params = schemas.SendEmailSchema.parse(args);
         const messageId = await emailService.sendEmail(params);
+        const senderLine = params.from ? `From: ${params.from}\n` : '';
+        const replyToLine = params.replyTo ? `Reply-To: ${params.replyTo}\n` : '';
         return {
           content: [
             {
               type: 'text',
-              text: `Email sent successfully with ID: ${messageId}`,
+              text: `Email sent successfully with ID: ${messageId}\n${senderLine}${replyToLine}`.trim(),
             },
           ],
         };
@@ -182,11 +189,42 @@ export async function handleTool(
       case 'draft_email': {
         const params = schemas.SendEmailSchema.parse(args);
         const draftId = await emailService.createDraft(params);
+        const senderLine = params.from ? `From: ${params.from}\n` : '';
+        const replyToLine = params.replyTo ? `Reply-To: ${params.replyTo}\n` : '';
         return {
           content: [
             {
               type: 'text',
-              text: `Email draft created successfully with ID: ${draftId}`,
+              text: `Email draft created successfully with ID: ${draftId}\n${senderLine}${replyToLine}`.trim(),
+            },
+          ],
+        };
+      }
+
+      case 'list_send_as_aliases': {
+        schemas.ListSendAsAliasesSchema.parse(args);
+        const aliases = await emailService.listSendAsAliases();
+        const aliasesText = aliases
+          .map((alias) => {
+            const displayName = alias.displayName ? ` (${alias.displayName})` : '';
+            const replyTo = alias.replyToAddress ? `\n  Default Reply-To: ${alias.replyToAddress}` : '';
+            const flags = [
+              alias.isPrimary ? 'primary' : null,
+              alias.isDefault ? 'default' : null,
+              alias.verificationStatus !== 'accepted' ? `status:${alias.verificationStatus}` : null,
+            ].filter(Boolean).join(', ');
+            const flagText = flags ? `\n  Flags: ${flags}` : '';
+            return `- ${alias.sendAsEmail}${displayName}${replyTo}${flagText}`;
+          })
+          .join('\n');
+
+        return {
+          content: [
+            {
+              type: 'text',
+              text: aliases.length > 0
+                ? `Verified send-as aliases (${aliases.length}):\n${aliasesText}`
+                : 'No send-as aliases found for this Gmail account.',
             },
           ],
         };

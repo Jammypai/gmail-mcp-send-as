@@ -7,6 +7,8 @@ import fs from 'fs';
 import path from 'path';
 import {
   SendEmailParams,
+  ResolvedSendEmailParams,
+  SendAsAliasInfo,
   EmailContent,
   EmailSearchResult,
   GmailMessagePart,
@@ -29,13 +31,85 @@ export class EmailService {
   ) {}
 
   /**
+   * Lists verified Gmail send-as aliases for the authenticated account
+   */
+  async listSendAsAliases(): Promise<SendAsAliasInfo[]> {
+    const gmail = await this.gmailClient.getGmailAPI();
+
+    try {
+      const response = await gmail.users.settings.sendAs.list({
+        userId: 'me',
+      });
+
+      return (response.data.sendAs || []).map((alias) => ({
+        sendAsEmail: alias.sendAsEmail || '',
+        displayName: alias.displayName || undefined,
+        replyToAddress: alias.replyToAddress || undefined,
+        isPrimary: alias.isPrimary || false,
+        isDefault: alias.isDefault || false,
+        verificationStatus: alias.verificationStatus || 'unknown',
+        treatAsAlias: alias.treatAsAlias || false,
+      }));
+    } catch (error) {
+      const errorMessage = error instanceof Error ? error.message : 'Unknown error';
+      throw createAPIError(`Failed to list send-as aliases: ${errorMessage}`);
+    }
+  }
+
+  private formatSendAsHeader(alias: SendAsAliasInfo): string {
+    if (alias.displayName) {
+      return `"${alias.displayName}" <${alias.sendAsEmail}>`;
+    }
+    return alias.sendAsEmail;
+  }
+
+  private async resolveSendParameters(params: SendEmailParams): Promise<ResolvedSendEmailParams> {
+    const aliases = await this.listSendAsAliases();
+    const primaryAlias = aliases.find((alias) => alias.isPrimary) || aliases.find((alias) => alias.isDefault) || aliases[0];
+
+    if (!primaryAlias) {
+      throw createAPIError('No send-as aliases found for this Gmail account');
+    }
+
+    if (params.from) {
+      const selectedAlias = aliases.find(
+        (alias) => alias.sendAsEmail.toLowerCase() === params.from!.toLowerCase()
+      );
+
+      if (!selectedAlias) {
+        const availableAddresses = aliases.map((alias) => alias.sendAsEmail).join(', ');
+        throw createAPIError(
+          `Sender "${params.from}" is not a verified send-as alias. Available addresses: ${availableAddresses}`
+        );
+      }
+
+      if (selectedAlias.verificationStatus !== 'accepted') {
+        throw createAPIError(
+          `Sender "${params.from}" is not verified (status: ${selectedAlias.verificationStatus})`
+        );
+      }
+
+      return {
+        ...params,
+        fromHeader: this.formatSendAsHeader(selectedAlias),
+      };
+    }
+
+    return {
+      ...params,
+      fromHeader: this.formatSendAsHeader(primaryAlias),
+    };
+  }
+
+  /**
    * Sends an email
    * @param params - Email parameters
    * @returns Message ID of the sent email
    */
   async sendEmail(params: SendEmailParams): Promise<string> {
     const gmail = await this.gmailClient.getGmailAPI();
-    const message = await this.emailBuilder.buildEmail(params);
+    const resolvedParams = await this.resolveSendParameters(params);
+    const message = await this.emailBuilder.buildEmail(resolvedParams);
 
     const encodedMessage = Buffer.from(message)
       .toString('base64')
@@ -75,7 +149,8 @@ export class EmailService {
    */
   async createDraft(params: SendEmailParams): Promise<string> {
     const gmail = await this.gmailClient.getGmailAPI();
-    const message = await this.emailBuilder.buildEmail(params);
+    const resolvedParams = await this.resolveSendParameters(params);
+    const message = await this.emailBuilder.buildEmail(resolvedParams);
 
     const encodedMessage = Buffer.from(message)
       .toString('base64')

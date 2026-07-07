@@ -68,6 +68,28 @@ export interface SendEmailParams {
   threadId?: string;
   inReplyTo?: string;
   attachments?: string[];
+  from?: string;
+  replyTo?: string;
+}
+
+/**
+ * Verified Gmail send-as alias available for outbound mail
+ */
+export interface SendAsAliasInfo {
+  sendAsEmail: string;
+  displayName?: string;
+  replyToAddress?: string;
+  isPrimary: boolean;
+  isDefault: boolean;
+  verificationStatus: string;
+  treatAsAlias: boolean;
+}
+
+/**
+ * Send parameters after sender/reply-to resolution for message building
+ */
+export interface ResolvedSendEmailParams extends SendEmailParams {
+  fromHeader: string;
 }
 
 /**

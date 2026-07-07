@@ -149,9 +149,31 @@ Credentials are saved to `~/.gmail-mcp/credentials.json` and auto-refreshed.
 
 19 operations available for comprehensive Gmail management.
 
+### Send-as aliases (multi-identity Gmail)
+
+If your Gmail account has verified **Send mail as** addresses (Settings → Accounts → Send mail as), you can:
+
+- **`list_send_as_aliases`** — list available From addresses
+- **`send_email` / `draft_email`** — optional `from` (verified alias) and `replyTo` parameters
+
+Example:
+
+```json
+{
+  "to": ["recipient@example.com"],
+  "subject": "Hello",
+  "body": "Sent from my domain alias.",
+  "from": "you@yourdomain.com",
+  "replyTo": "you@yourdomain.com"
+}
+```
+
+Omit `from` to send from the primary account (default behaviour).
+
 ### Email Operations (10)
-- **send_email**: Send emails with optional attachments (plain text, HTML, or multipart)
-- **draft_email**: Create email drafts with attachments support
+- **send_email**: Send emails with optional attachments (plain text, HTML, or multipart); optional `from` and `replyTo` for send-as aliases
+- **draft_email**: Create email drafts with attachments support; optional `from` and `replyTo`
+- **list_send_as_aliases**: List verified Gmail send-as aliases for the authenticated account
 - **read_email**: Read email content with full MIME parsing and attachment information
 - **search_emails**: Search emails using Gmail query syntax
 - **count_emails**: Get exact email count for a label using Gmail API label metadata (provides total and unread counts)

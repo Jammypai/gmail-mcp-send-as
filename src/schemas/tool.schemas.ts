@@ -18,7 +18,14 @@ export const SendEmailSchema = z.object({
   threadId: z.string().optional().describe('Thread ID to reply to'),
   inReplyTo: z.string().optional().describe('Message ID being replied to'),
   attachments: z.array(z.string()).optional().describe('List of file paths to attach to the email'),
+  from: z.string().email().optional().describe('Send from this verified Gmail send-as alias (e.g. j@paill.net). Omit to use the primary account address.'),
+  replyTo: z.string().email().optional().describe('Reply-To header address for responses (e.g. j@paill.net)'),
 });
+
+/**
+ * Schema for listing verified send-as aliases
+ */
+export const ListSendAsAliasesSchema = z.object({}).describe('Lists verified Gmail send-as aliases available as From and Reply-To addresses');
 
 /**
  * Schema for reading an email

@@ -5,13 +5,17 @@
 import fs from 'fs';
 import path from 'path';
 import nodemailer from 'nodemailer';
-import { SendEmailParams } from '../types/email.types.js';
+import { ResolvedSendEmailParams } from '../types/email.types.js';
 import { validateEmailArray } from '../utils/validation.util.js';
 
 /**
  * Builder for creating RFC822-compliant email messages
  */
 export class EmailBuilder {
+  private buildReplyToLine(replyTo?: string): string {
+    return replyTo ? `Reply-To: ${replyTo}` : '';
+  }
+
   /**
    * Encodes email headers containing non-ASCII characters according to RFC 2047
    * @param text - Header text to encode
@@ -31,17 +35,18 @@ export class EmailBuilder {
    * @param params - Email parameters
    * @returns RFC822-compliant email message
    */
-  buildPlainTextEmail(params: SendEmailParams): string {
+  buildPlainTextEmail(params: ResolvedSendEmailParams): string {
     validateEmailArray(params.to);
     if (params.cc) validateEmailArray(params.cc);
     if (params.bcc) validateEmailArray(params.bcc);
 
     const encodedSubject = this.encodeHeader(params.subject);
     const emailParts = [
-      'From: me',
+      `From: ${params.fromHeader}`,
       `To: ${params.to.join(', ')}`,
       params.cc ? `Cc: ${params.cc.join(', ')}` : '',
       params.bcc ? `Bcc: ${params.bcc.join(', ')}` : '',
+      this.buildReplyToLine(params.replyTo),
       `Subject: ${encodedSubject}`,
       params.inReplyTo ? `In-Reply-To: ${params.inReplyTo}` : '',
       params.inReplyTo ? `References: ${params.inReplyTo}` : '',
@@ -60,17 +65,18 @@ export class EmailBuilder {
    * @param params - Email parameters
    * @returns RFC822-compliant email message
    */
-  buildHTMLEmail(params: SendEmailParams): string {
+  buildHTMLEmail(params: ResolvedSendEmailParams): string {
     validateEmailArray(params.to);
     if (params.cc) validateEmailArray(params.cc);
     if (params.bcc) validateEmailArray(params.bcc);
 
     const encodedSubject = this.encodeHeader(params.subject);
     const emailParts = [
-      'From: me',
+      `From: ${params.fromHeader}`,
       `To: ${params.to.join(', ')}`,
       params.cc ? `Cc: ${params.cc.join(', ')}` : '',
       params.bcc ? `Bcc: ${params.bcc.join(', ')}` : '',
+      this.buildReplyToLine(params.replyTo),
       `Subject: ${encodedSubject}`,
       params.inReplyTo ? `In-Reply-To: ${params.inReplyTo}` : '',
       params.inReplyTo ? `References: ${params.inReplyTo}` : '',
@@ -89,7 +95,7 @@ export class EmailBuilder {
    * @param params - Email parameters
    * @returns RFC822-compliant email message
    */
-  buildMultipartEmail(params: SendEmailParams): string {
+  buildMultipartEmail(params: ResolvedSendEmailParams): string {
     validateEmailArray(params.to);
     if (params.cc) validateEmailArray(params.cc);
     if (params.bcc) validateEmailArray(params.bcc);
@@ -98,10 +104,11 @@ export class EmailBuilder {
     const boundary = `----=_NextPart_${Math.random().toString(36).substring(2)}`;
 
     const emailParts = [
-      'From: me',
+      `From: ${params.fromHeader}`,
       `To: ${params.to.join(', ')}`,
       params.cc ? `Cc: ${params.cc.join(', ')}` : '',
       params.bcc ? `Bcc: ${params.bcc.join(', ')}` : '',
+      this.buildReplyToLine(params.replyTo),
       `Subject: ${encodedSubject}`,
       params.inReplyTo ? `In-Reply-To: ${params.inReplyTo}` : '',
       params.inReplyTo ? `References: ${params.inReplyTo}` : '',
@@ -131,7 +138,7 @@ export class EmailBuilder {
    * @param params - Email parameters
    * @returns RFC822-compliant email message
    */
-  async buildEmailWithAttachments(params: SendEmailParams): Promise<string> {
+  async buildEmailWithAttachments(params: ResolvedSendEmailParams): Promise<string> {
     validateEmailArray(params.to);
     if (params.cc) validateEmailArray(params.cc);
     if (params.bcc) validateEmailArray(params.bcc);
@@ -162,10 +169,11 @@ export class EmailBuilder {
     }
 
     const mailOptions = {
-      from: 'me', // Gmail API will replace this with the authenticated user
+      from: params.fromHeader,
       to: params.to.join(', '),
       cc: params.cc?.join(', '),
       bcc: params.bcc?.join(', '),
+      replyTo: params.replyTo,
       subject: params.subject,
       text: params.body,
       html: params.htmlBody,
@@ -186,7 +194,7 @@ export class EmailBuilder {
    * @param params - Email parameters
    * @returns RFC822-compliant email message
    */
-  async buildEmail(params: SendEmailParams): Promise<string> {
+  async buildEmail(params: ResolvedSendEmailParams): Promise<string> {
     // If attachments are present, use Nodemailer
     if (params.attachments && params.attachments.length > 0) {
       return this.buildEmailWithAttachments(params);
